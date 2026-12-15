@@ -32,6 +32,10 @@
 export SAFEHOUSE_APPEND_PROFILE="$HOME/dev/safehouse/local-overrides.sb"
 
 safe() {
+  # Probing the blocked TeX directory turns missing commands into spawn EPERM.
+  # Keep the filtered PATH local to this launch.
+  local -x PATH="$PATH"
+  path=("${(@)path:#/Library/TeX/texbin}")
   safehouse \
     --append-profile="$SAFEHOUSE_APPEND_PROFILE" \
     --enable=clipboard \
