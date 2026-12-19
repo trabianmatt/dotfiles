@@ -10,6 +10,7 @@
 #   safe-claude      — Claude Code (permission prompts disabled;
 #                       sandbox is the real security layer)
 #   safe-codex       — Codex CLI
+#   safe-opencode    — opencode CLI
 #   safe-pi / pi     — pi-coding-agent. `pi` is aliased to `safe-pi`
 #                       so it always runs sandboxed by default
 #                       (unlike claude/codex, which have an opt-in
@@ -31,24 +32,136 @@
 
 export SAFEHOUSE_APPEND_PROFILE="$HOME/dev/safehouse/local-overrides.sb"
 
+# AWS env-var passthrough — internal helper used by the session wrappers
+# (safe-claude / safe-codex / safe-pi / safe-omp).
+#
+# Detects AWS_ACCESS_KEY_ID in the parent env (typically populated by
+# `eval "$(mesh login --export ...)"`) and prompts whether to pass the
+# four standard STS env vars (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY /
+# AWS_SESSION_TOKEN / AWS_REGION) through into the sandboxed session.
+#
+# Why explicit consent: STS session creds in the parent env are scoped
+# to a specific assumed role and have real blast radius (pulumi up,
+# `aws *` writes, etc.). The prompt makes the grant intentional — easy
+# to refuse on a session that doesn't need it.
+#
+# Defaults:
+#   - No AWS_ACCESS_KEY_ID in env → no prompt, no passthrough.
+#   - Interactive: prompts; default answer is N (Enter or any non-y key).
+#   - Non-interactive: skips passthrough.
+#   - SAFEHOUSE_PASS_AWS=1: skip prompt, auto-pass.
+#   - SAFEHOUSE_PASS_AWS=0: skip prompt, auto-deny.
+#
+# Prints the --env-pass arg on stdout if passthrough is approved;
+# silent otherwise. Status / prompt output goes to stderr.
+_safe_aws_passthrough_arg() {
+  [[ -z "${AWS_ACCESS_KEY_ID:-}" ]] && return 0
+  local answer
+  if [[ -n "${SAFEHOUSE_PASS_AWS:-}" ]]; then
+    answer="${SAFEHOUSE_PASS_AWS}"
+  elif [[ -t 0 ]]; then
+    print -u2 "safe: AWS session credentials detected (key ${AWS_ACCESS_KEY_ID:0:4}…)."
+    local reply
+    read -k 1 "reply?      Pass AWS_* into sandbox? [y/N] "
+    print -u2 ""
+    [[ "$reply" =~ ^[Yy]$ ]] && answer=1 || answer=0
+  else
+    answer=0
+  fi
+  if [[ "$answer" == "1" ]]; then
+    print -u2 "safe: AWS env vars will be passed into sandbox."
+    print -- "--env-pass=AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY,AWS_SESSION_TOKEN,AWS_REGION"
+  else
+    print -u2 "safe: AWS env vars NOT passed (set SAFEHOUSE_PASS_AWS=1 to skip prompt)."
+  fi
+}
+
+# PATH self-sufficiency for the ~/.local/bin shims.
+#
+# The safe-* shims are invoked directly by GUI apps (T3 Code stores an
+# absolute `binaryPath` per agent) and by launchd, not from an interactive
+# shell. A `#!/bin/zsh` shim sources ~/.zshenv and nothing else, so it never
+# sees the PATH additions made in .zshrc -- which is the only place
+# ~/.opencode/bin is added. The failure is silent and misleading: the
+# sandboxed command is simply not found, the wrapper exits 127 with empty
+# stdout, and the caller blames the agent instead of the PATH ("Unable to
+# determine OpenCode version from `opencode --version` output").
+#
+# claude and codex hide the bug because they live in ~/.local/bin alongside
+# the shims themselves; opencode lives in its own ~/.opencode/bin, so it is
+# the one that breaks. safehouse itself (/opt/homebrew/bin) is equally
+# exposed under a bare launchd PATH.
+#
+# Prepending here rather than in each shim keeps one copy, and covers the
+# inner command too: `safe` forwards PATH into the sandbox via --env-pass.
+# Idempotent, so sourcing this file from an interactive shell is a no-op.
+_safe_ensure_path() {
+  local d
+  for d in /opt/homebrew/bin "$HOME/.local/bin" "$HOME/.opencode/bin"; do
+    [[ -d "$d" && ":$PATH:" != *":$d:"* ]] && PATH="$d:$PATH"
+  done
+  export PATH
+}
+
 safe() {
   # Probing the blocked TeX directory turns missing commands into spawn EPERM.
   # Keep the filtered PATH local to this launch.
   local -x PATH="$PATH"
   path=("${(@)path:#/Library/TeX/texbin}")
+  _safe_ensure_path
+  # Internal flag: `--ask-aws` (consumed here, not forwarded) opts a call
+  # into the AWS-env passthrough prompt. Session wrappers below use it;
+  # ad-hoc `safe <cmd>` calls don't, so scripted use stays AWS-blind by
+  # default unless the caller adds the flag explicitly.
+  local extra_args=()
+  if [[ "${1:-}" == "--ask-aws" ]]; then
+    shift
+    local aws_pass
+    aws_pass=$(_safe_aws_passthrough_arg)
+    [[ -n "$aws_pass" ]] && extra_args+=("$aws_pass")
+  fi
+  # Extra env-var passthrough (comma-list). safehouse only forwards whitelisted
+  # env vars into the sandbox, so session wrappers set SAFEHOUSE_EXTRA_ENV_PASS
+  # to forward e.g. AGENT_BROWSER_ARGS. Bare `safe` leaves it unset.
+  [[ -n "${SAFEHOUSE_EXTRA_ENV_PASS:-}" ]] && extra_args+=("--env-pass=$SAFEHOUSE_EXTRA_ENV_PASS")
+  # Base grants are clipboard and chromium-headless; callers add features via
+  # SAFEHOUSE_EXTRA_ENABLE (composed into one comma-list so they don't
+  # override the base). e.g. agent-browser → agent-browser's full Chromium.
+  #
+  # chromium-headless is in the base because agents launch Playwright
+  # constantly (tests, render checks, screenshots). Without it, Chromium's
+  # mach-register of org.chromium.Chromium.MachPortRendezvousServer.<pid> is
+  # denied and headless_shell aborts at startup (EXC_BREAKPOINT), costing an
+  # agent turn plus a ReportCrash/Jamf cycle per attempt. 5c8f8b5 (2026-12-14)
+  # dropped the session-level agent-browser grant that used to cover this;
+  # crashes began 2026-12-18. The feature implies gpu. Chromium's own inner
+  # sandbox still cannot nest inside Seatbelt, so launches inside Safehouse
+  # keep Playwright's default chromiumSandbox:false (--no-sandbox).
   safehouse \
     --append-profile="$SAFEHOUSE_APPEND_PROFILE" \
-    --enable=clipboard \
+    --enable="clipboard,chromium-headless${SAFEHOUSE_EXTRA_ENABLE:+,$SAFEHOUSE_EXTRA_ENABLE}" \
     --trust-workdir-config \
     --env-pass=PATH \
+    "${extra_args[@]}" \
     --add-dirs-ro="$HOME/.local/bin:$HOME/.local/share/uv/tools/trabian-google" \
     "$@"
 }
 
-safe-claude() { safe claude --dangerously-skip-permissions "$@" }
-safe-codex()  { safe codex "$@" }
-safe-pi()     { safe pi "$@" }
-safe-omp()    { safe omp "$@" }
+# Agent sessions add process-control (host process enumeration + signalling)
+# on top of the base grants, restoring what 5c8f8b5 dropped. Matt re-approved
+# 2026-12-19. Bare `safe <cmd>` stays without it. A caller's own
+# SAFEHOUSE_EXTRA_ENABLE is kept and appended. Full-browser grants
+# (agent-browser, playwright-chrome) remain opt-in via that variable.
+_safe_agent_session() {
+  SAFEHOUSE_EXTRA_ENABLE="process-control${SAFEHOUSE_EXTRA_ENABLE:+,$SAFEHOUSE_EXTRA_ENABLE}" \
+    safe --ask-aws "$@"
+}
+
+safe-claude() { _safe_agent_session claude --dangerously-skip-permissions "$@" }
+safe-codex()  { _safe_agent_session codex "$@" }
+safe-pi()     { _safe_agent_session pi "$@" }
+safe-omp()    { _safe_agent_session omp "$@" }
+safe-opencode() { _safe_agent_session opencode "$@" }
 
 # pi and omp default to sandboxed execution. Aliases expand only
 # in interactive shells / sourced rc files — scripts that invoke
