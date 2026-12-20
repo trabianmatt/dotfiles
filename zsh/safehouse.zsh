@@ -103,6 +103,22 @@ _safe_ensure_path() {
   export PATH
 }
 
+# Private, data-only rules: canonical launch root|sibling worktree family.
+# Never execute project-controlled code before starting the sandbox.
+_safe_worktree_reads() {
+  local config="$HOME/dev/safehouse/worktree-reads.conf"
+  local base="$HOME/.t3/worktrees" launch="${PWD:A}" root family target
+  [[ -f "$config" && -r "$config" && ! -L "$config" ]] || return 0
+  while IFS='|' read -r root family || [[ -n "$root" ]]; do
+    [[ "$root" == "$HOME/"* && ( "$launch" == "$root" || "$launch" == "$root/"* ) ]] || continue
+    [[ -n "$family" && "$family" != .* && "$family" != *[^a-zA-Z0-9._-]* ]] || continue
+    target="$base/$family"
+    [[ -d "$target" && "${target:A}" == "$target" ]] || continue
+    extra_args+=("--add-dirs-ro=$target")
+  done < "$config"
+  return 0
+}
+
 safe() {
   # Probing the blocked TeX directory turns missing commands into spawn EPERM.
   # Keep the filtered PATH local to this launch.
@@ -116,6 +132,7 @@ safe() {
   local extra_args=()
   if [[ "${1:-}" == "--ask-aws" ]]; then
     shift
+    _safe_worktree_reads
     local aws_pass
     aws_pass=$(_safe_aws_passthrough_arg)
     [[ -n "$aws_pass" ]] && extra_args+=("$aws_pass")
