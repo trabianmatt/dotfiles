@@ -119,6 +119,24 @@ _safe_worktree_reads() {
   return 0
 }
 
+# Only opted-in project launches share the coordination database. SQLite
+# needs its directory for WAL files. Keep the executable outside that grant.
+_safe_coordination_grants() {
+  local config="$HOME/dev/safehouse/coordination-roots.conf"
+  local base="$HOME/.local/state/mesh-coordination" launch="${PWD:A}" root
+  local entry="$base/current.mjs" data="$base/data" bundle
+  [[ -f "$config" && -r "$config" && ! -L "$config" ]] || return 0
+  while IFS= read -r root || [[ -n "$root" ]]; do
+    [[ "$root" == "$HOME/"* && ( "$launch" == "$root" || "$launch" == "$root/"* ) ]] || continue
+    bundle="${entry:A}"
+    [[ -f "$entry" && "${bundle:h}" == "$base/releases" && "$bundle" == *.mjs ]] || return 0
+    [[ -d "$data" && "${data:A}" == "$data" ]] || return 0
+    extra_args+=("--add-dirs-ro=$entry" "--add-dirs=$data")
+    break
+  done < "$config"
+  return 0
+}
+
 safe() {
   # Probing the blocked TeX directory turns missing commands into spawn EPERM.
   # Keep the filtered PATH local to this launch.
@@ -133,6 +151,7 @@ safe() {
   if [[ "${1:-}" == "--ask-aws" ]]; then
     shift
     _safe_worktree_reads
+    _safe_coordination_grants
     local aws_pass
     aws_pass=$(_safe_aws_passthrough_arg)
     [[ -n "$aws_pass" ]] && extra_args+=("$aws_pass")
