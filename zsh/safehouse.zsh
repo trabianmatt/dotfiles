@@ -151,6 +151,17 @@ _safe_desk_feedback_locks() {
   return 0
 }
 
+# Turbo in an ES worktree shares the primary checkout's cache. Never
+# grant the rest of .turbo or follow a redirected cache outside the repo.
+_safe_es_turbo_cache() {
+  local repo="$HOME/dev/clients/evans-sternau/evans-sternau-mesh-apps"
+  local launch="${PWD:A}" cache="$repo/.turbo/cache"
+  [[ "$launch" == "$HOME/.t3/worktrees/evans-sternau-mesh-apps/"* ||
+     "$launch" == "$repo/.worktrees/"* ]] || return 0
+  [[ -d "$cache" && "${cache:A}" == "$cache" ]] || return 0
+  extra_args+=("--add-dirs=$cache")
+}
+
 safe() {
   # Probing the blocked TeX directory turns missing commands into spawn EPERM.
   # Keep the filtered PATH local to this launch.
@@ -167,6 +178,7 @@ safe() {
     _safe_worktree_reads
     _safe_coordination_grants
     _safe_desk_feedback_locks
+    _safe_es_turbo_cache
     local aws_pass
     aws_pass=$(_safe_aws_passthrough_arg)
     [[ -n "$aws_pass" ]] && extra_args+=("$aws_pass")
