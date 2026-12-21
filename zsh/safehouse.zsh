@@ -189,6 +189,7 @@ safe() {
   # sandbox still cannot nest inside Seatbelt, so launches inside Safehouse
   # keep Playwright's default chromiumSandbox:false (--no-sandbox).
   safehouse \
+    --append-profile="$HOME/dev/safehouse/tsx-ipc.sb" \
     --append-profile="$SAFEHOUSE_APPEND_PROFILE" \
     --enable="clipboard,chromium-headless${SAFEHOUSE_EXTRA_ENABLE:+,$SAFEHOUSE_EXTRA_ENABLE}" \
     --trust-workdir-config \
