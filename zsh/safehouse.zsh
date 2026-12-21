@@ -137,6 +137,20 @@ _safe_coordination_grants() {
   return 0
 }
 
+# Desk's feedback watcher needs one shared SQLite lock per checkout.
+# Grant only its existing lock directory, never a redirected cache tree.
+_safe_desk_feedback_locks() {
+  local launch="${PWD:A}" locks="$HOME/.cache/local-feedback/locks" root
+  [[ -d "$locks" && "${locks:A}" == "$locks" ]] || return 0
+  for root in "$HOME/dev/mesh/desk-local" "$HOME/.t3/worktrees/desk-local" "$HOME/dev/mesh/mesh-desk"; do
+    if [[ "$launch" == "$root" || "$launch" == "$root/"* ]]; then
+      extra_args+=("--add-dirs=$locks")
+      break
+    fi
+  done
+  return 0
+}
+
 safe() {
   # Probing the blocked TeX directory turns missing commands into spawn EPERM.
   # Keep the filtered PATH local to this launch.
@@ -152,6 +166,7 @@ safe() {
     shift
     _safe_worktree_reads
     _safe_coordination_grants
+    _safe_desk_feedback_locks
     local aws_pass
     aws_pass=$(_safe_aws_passthrough_arg)
     [[ -n "$aws_pass" ]] && extra_args+=("$aws_pass")
