@@ -18,6 +18,13 @@
 #   safe-omp / omp   — oh-my-pi. Same default-sandboxed alias pattern
 #                       as pi.
 #
+# Trusted operator sessions only (one launch, never export globally):
+#   SAFEHOUSE_OPERATOR_DOCKER=1 safe-codex   # or safe-claude
+# For a T3 operator, set the same variable only on its safe-* launcher.
+# Every process in that session can control Docker Desktop, including
+# starting containers with host mounts and reading secrets. End the session
+# to drop access. Bare safe and ordinary agent launches stay unchanged.
+#
 # The wrappers grant: workdir rw (default), clipboard (pbcopy/pbpaste),
 # plus whatever custom grants live in the personal overrides profile.
 # `--trust-workdir-config` lets a project drop a `.safehouse` file
@@ -167,6 +174,24 @@ _safe_es_turbo_cache() {
   extra_args+=("--add-dirs=$cache")
 }
 
+# --enable=docker also opens other runtimes and directories. Grant just
+# connect() to the local socket that failed during the dev-evans preflight.
+_safe_owned_socket() {
+  [[ -S "$1" && -O "$1" && "${1:A}" == "$1" ]]
+}
+
+_safe_operator_docker() {
+  local socket="/Users/mattdean/.docker/run/docker.sock"
+  local profile="$HOME/.dotfiles/zsh/operator-docker.sb"
+  if [[ "$HOME/.docker/run/docker.sock" != "$socket" ||
+        ! -f "$profile" || ! -O "$profile" || "${profile:A}" != "$profile" ]] ||
+     ! _safe_owned_socket "$socket"; then
+    print -u2 "safe: refusing Docker access. Expected owned, canonical $socket and $profile."
+    return 1
+  fi
+  extra_args+=("--append-profile=$profile")
+}
+
 safe() {
   # Probing the blocked TeX directory turns missing commands into spawn EPERM.
   # Keep the filtered PATH local to this launch.
@@ -184,6 +209,9 @@ safe() {
     _safe_coordination_grants
     _safe_desk_grants
     _safe_es_turbo_cache
+    if [[ "${SAFEHOUSE_OPERATOR_DOCKER:-}" == 1 ]]; then
+      _safe_operator_docker || return 1
+    fi
     local aws_pass
     aws_pass=$(_safe_aws_passthrough_arg)
     [[ -n "$aws_pass" ]] && extra_args+=("$aws_pass")

@@ -1,0 +1,3 @@
+;; Opt-in operator access only. The launcher validates the socket before use.
+(allow network-outbound
+  (remote unix-socket (path-literal "/Users/mattdean/.docker/run/docker.sock")))
