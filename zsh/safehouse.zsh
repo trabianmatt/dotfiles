@@ -188,8 +188,12 @@ safe() {
   # crashes began 2026-12-18. The feature implies gpu. Chromium's own inner
   # sandbox still cannot nest inside Seatbelt, so launches inside Safehouse
   # keep Playwright's default chromiumSandbox:false (--no-sandbox).
+  # Hosts without the MBP4 profile retain their normal Safehouse policy.
+  local tsx_profile="$HOME/dev/safehouse/tsx-ipc.sb"
+  if [[ -f "$tsx_profile" && ! -L "$tsx_profile" ]]; then
+    extra_args+=("--append-profile=$tsx_profile")
+  fi
   safehouse \
-    --append-profile="$HOME/dev/safehouse/tsx-ipc.sb" \
     --append-profile="$SAFEHOUSE_APPEND_PROFILE" \
     --enable="clipboard,chromium-headless${SAFEHOUSE_EXTRA_ENABLE:+,$SAFEHOUSE_EXTRA_ENABLE}" \
     --trust-workdir-config \
