@@ -137,14 +137,19 @@ _safe_coordination_grants() {
   return 0
 }
 
-# Desk's feedback watcher needs one shared SQLite lock per checkout.
-# Grant only its existing lock directory, never a redirected cache tree.
-_safe_desk_feedback_locks() {
+_safe_desk_grants() {
   local launch="${PWD:A}" locks="$HOME/.cache/local-feedback/locks" root
-  [[ -d "$locks" && "${locks:A}" == "$locks" ]] || return 0
+  local es_git="$HOME/dev/clients/evans-sternau/evans-sternau-mesh-apps/.git"
   for root in "$HOME/dev/mesh/desk-local" "$HOME/.t3/worktrees/desk-local" "$HOME/dev/mesh/mesh-desk"; do
     if [[ "$launch" == "$root" || "$launch" == "$root/"* ]]; then
-      extra_args+=("--add-dirs=$locks")
+      # Desk's feedback watcher needs one shared SQLite lock per checkout.
+      if [[ -d "$locks" && "${locks:A}" == "$locks" ]]; then
+        extra_args+=("--add-dirs=$locks")
+      fi
+      # git show in a linked ES worktree reads objects and refs from the common directory.
+      if [[ -d "$es_git" && "${es_git:A}" == "$es_git" ]]; then
+        extra_args+=("--add-dirs-ro=$es_git")
+      fi
       break
     fi
   done
@@ -177,7 +182,7 @@ safe() {
     shift
     _safe_worktree_reads
     _safe_coordination_grants
-    _safe_desk_feedback_locks
+    _safe_desk_grants
     _safe_es_turbo_cache
     local aws_pass
     aws_pass=$(_safe_aws_passthrough_arg)
