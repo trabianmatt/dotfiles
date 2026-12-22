@@ -195,8 +195,8 @@ _safe_operator_docker() {
 # T3 uses the same agent launcher for every operator at the me-current root.
 # Opt in with mkdir -m 700 ~/.pulumi/ssm-tmp. To opt out, rmdir the empty
 # directory. Relaunch after either change. On the tunnel command only, set
-# TMPDIR="$HOME/.pulumi/ssm-tmp". Any process in that session may bind
-# these mux names. The plugin's self-connect is a separate permission.
+# TMPDIR="$HOME/.pulumi/ssm-tmp". Any process in that session may bind or
+# connect to these mux names.
 _safe_ssm_private_dir() {
   [[ -d "$1" && -O "$1" && "${1:A}" == "$1" &&
      "$(/usr/bin/stat -f '%Lp' "$1")" == 700 ]]
