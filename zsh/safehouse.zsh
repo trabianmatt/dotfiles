@@ -192,6 +192,27 @@ _safe_operator_docker() {
   extra_args+=("--append-profile=$profile")
 }
 
+# T3 uses the same agent launcher for every operator at the me-current root.
+# Opt in with mkdir -m 700 ~/.pulumi/ssm-tmp. To opt out, rmdir the empty
+# directory. Relaunch after either change. On the tunnel command only, set
+# TMPDIR="$HOME/.pulumi/ssm-tmp". Any process in that session may bind
+# these mux names. The plugin's self-connect is a separate permission.
+_safe_ssm_private_dir() {
+  [[ -d "$1" && -O "$1" && "${1:A}" == "$1" &&
+     "$(/usr/bin/stat -f '%Lp' "$1")" == 700 ]]
+}
+
+_safe_operator_ssm() {
+  local root="/Users/mattdean/dev/me-current"
+  [[ "$PWD" == "$root" && "${PWD:A}" == "$root" && "$HOME" == /Users/mattdean ]] || return 0
+  local parent="$HOME/.pulumi" dir="$HOME/.pulumi/ssm-tmp"
+  local profile="$HOME/.dotfiles/zsh/operator-ssm.sb"
+  [[ -f "$profile" && -O "$profile" && "${profile:A}" == "$profile" ]] || return 0
+  _safe_ssm_private_dir "$parent" || return 0
+  _safe_ssm_private_dir "$dir" || return 0
+  extra_args+=("--append-profile=$profile")
+}
+
 safe() {
   # Probing the blocked TeX directory turns missing commands into spawn EPERM.
   # Keep the filtered PATH local to this launch.
@@ -209,6 +230,7 @@ safe() {
     _safe_coordination_grants
     _safe_desk_grants
     _safe_es_turbo_cache
+    _safe_operator_ssm
     if [[ "${SAFEHOUSE_OPERATOR_DOCKER:-}" == 1 ]]; then
       _safe_operator_docker || return 1
     fi

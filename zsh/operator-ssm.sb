@@ -1,0 +1,6 @@
+;; AWS Session Manager plugin 1.2.764.0, portsession.getUnixSocketPath:
+;; decimal uint32 (0 through 4294967295), then the literal mux suffix.
+;; Only bind(). No connect, listen/accept, file, or process grant.
+(allow network-bind
+  (local unix-socket
+    (path-regex #"^/Users/mattdean/\.pulumi/ssm-tmp/(0|[1-9][0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?[0-9]?|[1-3][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]|4[0-1][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]|42[0-8][0-9][0-9][0-9][0-9][0-9][0-9][0-9]|429[0-3][0-9][0-9][0-9][0-9][0-9][0-9]|4294[0-8][0-9][0-9][0-9][0-9][0-9]|42949[0-5][0-9][0-9][0-9][0-9]|429496[0-6][0-9][0-9][0-9]|4294967[0-1][0-9][0-9]|42949672[0-8][0-9]|429496729[0-4]|4294967295)_session_manager_plugin_mux\.sock$")))
