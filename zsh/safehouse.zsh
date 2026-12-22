@@ -226,6 +226,10 @@ safe() {
   local extra_args=()
   if [[ "${1:-}" == "--ask-aws" ]]; then
     shift
+    if [[ "$1" == --lab-sso-profile && "$3" == claude && "${funcstack[3]}" == safe-claude ]]; then
+      extra_args+=("--append-profile=$2")
+      shift 2
+    fi
     _safe_worktree_reads
     _safe_coordination_grants
     _safe_desk_grants
@@ -280,7 +284,26 @@ _safe_agent_session() {
     safe --ask-aws "$@"
 }
 
-safe-claude() { _safe_agent_session claude --dangerously-skip-permissions "$@" }
+# Immediately before the trusted queue operator launch, run from the host:
+#   mkdir -m 700 ~/.mesh-lab-sso-once
+# Cancel with rmdir before launch. The next safe-claude at this exact root
+# consumes it within 120s. End that provider to revoke both sensitive reads.
+safe-claude() {
+  local marker="$HOME/.mesh-lab-sso-once" root="/Users/mattdean/dev/me-current"
+  if [[ "$PWD" == "$root" && "${PWD:A}" == "$root" && "$HOME" == /Users/mattdean &&
+        "${1:-}" != (--version|-v|--help|-h) && ( -e "$marker" || -L "$marker" ) ]]; then
+    local helper="$HOME/.dotfiles/zsh/operator-sso.py"
+    [[ -f "$helper" && -O "$helper" && "${helper:A}" == "$helper" ]] || return 1
+    local policy TMPPREFIX="$HOME/.operator-sso-"
+    policy=$(/usr/bin/python3 -IS "$helper") || return 1
+    # zsh removes the private temporary profile when the command returns.
+    # --add-dirs-ro would also grant listings of the AWS directories.
+    SAFEHOUSE_PASS_AWS=0 _safe_agent_session --lab-sso-profile =(print -r -- "$policy") \
+      claude --dangerously-skip-permissions "$@"
+  else
+    _safe_agent_session claude --dangerously-skip-permissions "$@"
+  fi
+}
 safe-codex()  { _safe_agent_session codex "$@" }
 safe-pi()     { _safe_agent_session pi "$@" }
 safe-omp()    { _safe_agent_session omp "$@" }
