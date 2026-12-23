@@ -260,12 +260,29 @@ safe() {
   # sandbox still cannot nest inside Seatbelt, so launches inside Safehouse
   # keep Playwright's default chromiumSandbox:false (--no-sandbox).
   # Hosts without the MBP4 profile retain their normal Safehouse policy.
-  local tsx_profile="$HOME/dev/safehouse/tsx-ipc.sb"
-  if [[ -f "$tsx_profile" && ! -L "$tsx_profile" ]]; then
-    extra_args+=("--append-profile=$tsx_profile")
+  # Generate the socket grant even if the caller has a custom TMPDIR.
+  # Keep the profile alive through Safehouse's policy compilation with =(…).
+  local ipc_bin="$HOME/dev/safehouse/bin" ipc_policy
+  local TMPPREFIX="$HOME/.safehouse-tsx-"
+  if [[ -f "$ipc_bin/tsx-profile.zsh" ]]; then
+    ipc_policy=$(/bin/zsh -f "$ipc_bin/tsx-profile.zsh") || return 1
+    # Match by basename so Safehouse still selects each provider's own profile.
+    case "${1:t}" in
+      codex|claude|pi|omp|opencode|antigravity)
+        if [[ -x "$ipc_bin/providers/${1:t}" ]]; then
+          extra_args+=("--add-dirs-ro=$ipc_bin")
+          set -- "$ipc_bin/providers/${1:t}" "$@"
+        fi ;;
+    esac
+  elif [[ -f "$HOME/dev/safehouse/tsx-ipc.sb" ]]; then
+    ipc_policy=$(<"$HOME/dev/safehouse/tsx-ipc.sb")
+  else
+    print -u2 'Safehouse: missing tsx IPC policy'
+    return 1
   fi
   safehouse \
     --append-profile="$SAFEHOUSE_APPEND_PROFILE" \
+    --append-profile =(print -r -- "$ipc_policy") \
     --enable="clipboard,chromium-headless${SAFEHOUSE_EXTRA_ENABLE:+,$SAFEHOUSE_EXTRA_ENABLE}" \
     --trust-workdir-config \
     --env-pass=PATH \
