@@ -11,6 +11,7 @@
 #                       sandbox is the real security layer)
 #   safe-codex       — Codex CLI
 #   safe-opencode    — opencode CLI
+#   safe-antigravity — T3 Antigravity ACP
 #   safe-pi / pi     — pi-coding-agent. `pi` is aliased to `safe-pi`
 #                       so it always runs sandboxed by default
 #                       (unlike claude/codex, which have an opt-in
@@ -223,6 +224,7 @@ safe() {
   # into the AWS-env passthrough prompt. Session wrappers below use it;
   # ad-hoc `safe <cmd>` calls don't, so scripted use stays AWS-blind by
   # default unless the caller adds the flag explicitly.
+  local ipc_policy_extra=""
   local extra_args=()
   if [[ "${1:-}" == "--ask-aws" ]]; then
     shift
@@ -230,6 +232,25 @@ safe() {
       extra_args+=("--append-profile=$2")
       shift 2
     fi
+    # Keep provider-specific runtime state and server credentials isolated.
+    case "${1:t}" in
+      opencode)
+        extra_args+=("--env-pass=OPENCODE_PASSWORD,OPENCODE_SERVER_PASSWORD,OPENCODE_SERVER_USERNAME,OPENCODE_CONFIG_CONTENT,OPENCODE_CONFIG,OPENCODE_CONFIG_DIR,OPENCODE_DISABLE_AUTOUPDATE")
+        ;;
+      antigravity)
+        local ag_profile="$HOME/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32"
+        local ag_root="$HOME/.t3/tools/antigravity-acp/darwin-arm64/versions"
+        [[ -d "$ag_profile" && "${ag_profile:A}" == "$ag_profile" &&
+           "$1" == "$ag_root/"*/antigravity && "${1:A}" == "$1" ]] || {
+          print -u2 'Safehouse: expected the T3 Antigravity runtime and profile'
+          return 1
+        }
+        # T3 links this single config into the ACP profile.
+        ipc_policy_extra='(allow file-read* (home-literal "/.gemini/config/mcp_config.json"))'
+        extra_args+=("--add-dirs-ro=${1:h}" "--add-dirs=$ag_profile"
+          "--env-pass=GEMINI_HOME,AGY_ACP_FORCE_FILE_STORAGE,AGY_CLI_FORCE_FILE_TOKEN_STORAGE,AGY_CLI_DISABLE_AUTO_UPDATE,SSH_CONNECTION,BROWSER,PYTHONUNBUFFERED,ELECTRON_RUN_AS_NODE,SSL_CERT_FILE,SSL_CERT_DIR,GEMINI_API_KEY,GOOGLE_API_KEY")
+        ;;
+    esac
     _safe_worktree_reads
     _safe_coordination_grants
     _safe_desk_grants
@@ -282,7 +303,7 @@ safe() {
   fi
   safehouse \
     --append-profile="$SAFEHOUSE_APPEND_PROFILE" \
-    --append-profile =(print -r -- "$ipc_policy") \
+    --append-profile =(print -r -- "$ipc_policy"; print -r -- "$ipc_policy_extra") \
     --enable="clipboard,chromium-headless${SAFEHOUSE_EXTRA_ENABLE:+,$SAFEHOUSE_EXTRA_ENABLE}" \
     --trust-workdir-config \
     --env-pass=PATH \
@@ -325,6 +346,18 @@ safe-codex()  { _safe_agent_session codex "$@" }
 safe-pi()     { _safe_agent_session pi "$@" }
 safe-omp()    { _safe_agent_session omp "$@" }
 safe-opencode() { _safe_agent_session opencode "$@" }
+
+safe-antigravity() {
+  local root="$HOME/.t3/tools/antigravity-acp/darwin-arm64" release exe
+  release=$(/usr/bin/plutil -extract releaseId raw -o - "$root/active.json") || return 1
+  exe="$root/versions/$release/antigravity"
+  [[ "$release" =~ '^[a-f0-9]{64}$' && -f "$exe" && -x "$exe" && -O "$exe" &&
+     "${exe:A}" == "$exe" ]] || {
+    print -u2 'Safehouse: missing or invalid T3 Antigravity release'
+    return 1
+  }
+  _safe_agent_session "$exe" "$@"
+}
 
 # pi and omp default to sandboxed execution. Aliases expand only
 # in interactive shells / sourced rc files — scripts that invoke

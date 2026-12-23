@@ -1,0 +1,3 @@
+#!/bin/zsh -f
+source "$HOME/.dotfiles/zsh/safehouse.zsh" || exit 1
+safe-antigravity "$@"
