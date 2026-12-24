@@ -207,7 +207,10 @@ _safe_operator_ssm() {
   local root="/Users/mattdean/dev/me-current"
   # T3's shared Codex app-server starts in HOME and serves multiple projects.
   [[ "$HOME" == /Users/mattdean && "${PWD:A}" == "$PWD" ]] || return 0
-  [[ "$PWD" == "$root" || ( "$PWD" == "$HOME" && "$1" == codex && "${2:-}" == app-server ) ]] || return 0
+  # Only the approved ES recovery checkout, not sibling worktrees.
+  local es_recovery="/Users/mattdean/.t3/worktrees/evans-sternau-mesh-apps/feat-mesh-4482-local-wa-896bf83531c39f4d"
+  [[ "$PWD" == "$root" || ( "$PWD" == "$es_recovery" && "${1:t}" == antigravity ) ||
+     ( "$PWD" == "$HOME" && "$1" == codex && "${2:-}" == app-server ) ]] || return 0
   local parent="$HOME/.pulumi" dir="$HOME/.pulumi/ssm-tmp"
   local profile="$HOME/.dotfiles/zsh/operator-ssm.sb"
   [[ -f "$profile" && -O "$profile" && "${profile:A}" == "$profile" ]] || return 0
