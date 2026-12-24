@@ -205,7 +205,9 @@ _safe_ssm_private_dir() {
 
 _safe_operator_ssm() {
   local root="/Users/mattdean/dev/me-current"
-  [[ "$PWD" == "$root" && "${PWD:A}" == "$root" && "$HOME" == /Users/mattdean ]] || return 0
+  # T3's shared Codex app-server starts in HOME and serves multiple projects.
+  [[ "$HOME" == /Users/mattdean && "${PWD:A}" == "$PWD" ]] || return 0
+  [[ "$PWD" == "$root" || ( "$PWD" == "$HOME" && "$1" == codex && "${2:-}" == app-server ) ]] || return 0
   local parent="$HOME/.pulumi" dir="$HOME/.pulumi/ssm-tmp"
   local profile="$HOME/.dotfiles/zsh/operator-ssm.sb"
   [[ -f "$profile" && -O "$profile" && "${profile:A}" == "$profile" ]] || return 0
@@ -255,7 +257,7 @@ safe() {
     _safe_coordination_grants
     _safe_desk_grants
     _safe_es_turbo_cache
-    _safe_operator_ssm
+    _safe_operator_ssm "$1" "${2:-}"
     if [[ "${SAFEHOUSE_OPERATOR_DOCKER:-}" == 1 ]]; then
       _safe_operator_docker || return 1
     fi
