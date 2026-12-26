@@ -256,12 +256,13 @@ safe() {
           "--env-pass=GEMINI_HOME,AGY_ACP_FORCE_FILE_STORAGE,AGY_CLI_FORCE_FILE_TOKEN_STORAGE,AGY_CLI_DISABLE_AUTO_UPDATE,SSH_CONNECTION,BROWSER,PYTHONUNBUFFERED,ELECTRON_RUN_AS_NODE,SSL_CERT_FILE,SSL_CERT_DIR,GEMINI_API_KEY,GOOGLE_API_KEY")
         ;;
     esac
-    # All agent providers can start and use the mesh-lab userspace daemon.
-    # Keep the existing mesh daemon's connect-only policy separate.
+    # All agent providers can start and use these two userspace VPN daemons.
     if [[ "$HOME" == /Users/mattdean ]]; then
       ipc_policy_extra+=$'\n''(allow network-bind network-inbound
+  (local unix-socket (path-literal "/Users/mattdean/.config/mesh/tailscale/mesh/tailscaled.sock"))
   (local unix-socket (path-literal "/Users/mattdean/.config/mesh/tailscale/mesh-lab/tailscaled.sock")))
 (allow network-outbound
+  (remote unix-socket (path-literal "/Users/mattdean/.config/mesh/tailscale/mesh/tailscaled.sock"))
   (remote unix-socket (path-literal "/Users/mattdean/.config/mesh/tailscale/mesh-lab/tailscaled.sock")))'
     fi
     _safe_worktree_reads
