@@ -258,6 +258,13 @@ safe() {
     esac
     # All agent providers can start and use these two userspace VPN daemons.
     if [[ "$HOME" == /Users/mattdean ]]; then
+      # MESH-4575 uses an isolated tmux server, never the live default socket.
+      if (( UID == 501 )); then
+        local test_socket='^(/private)?/tmp/(tmux-501/mesh4575-test(-[0-9]+)?|es-desk-tmux-501/tmux-501/mesh4575-(test(-[0-9]+)?|[0-9]+))'
+        ipc_policy_extra+=$'\n'"(allow file-read* file-write* (regex #\"${test_socket}([.]lock)?$\"))
+(allow network-bind network-inbound (local unix-socket (path-regex #\"${test_socket}$\")))
+(allow network-outbound (remote unix-socket (path-regex #\"${test_socket}$\")))"
+      fi
       ipc_policy_extra+=$'\n''(allow network-bind network-inbound
   (local unix-socket (path-literal "/Users/mattdean/.config/mesh/tailscale/mesh/tailscaled.sock"))
   (local unix-socket (path-literal "/Users/mattdean/.config/mesh/tailscale/mesh-lab/tailscaled.sock")))
