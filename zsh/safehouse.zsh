@@ -256,6 +256,16 @@ safe() {
           "--env-pass=GEMINI_HOME,AGY_ACP_FORCE_FILE_STORAGE,AGY_CLI_FORCE_FILE_TOKEN_STORAGE,AGY_CLI_DISABLE_AUTO_UPDATE,SSH_CONNECTION,BROWSER,PYTHONUNBUFFERED,ELECTRON_RUN_AS_NODE,SSL_CERT_FILE,SSL_CERT_DIR,GEMINI_API_KEY,GOOGLE_API_KEY")
         ;;
     esac
+    # T3 uses <project>/<checkout> for all worktree families. Limit sibling
+    # writes to runtime state. No build outputs, Git metadata or source trees.
+    if [[ "$HOME" == /Users/mattdean ]]; then
+      local checkout='/Users/mattdean/[.]t3/worktrees/[A-Za-z0-9][-A-Za-z0-9._]*/[A-Za-z0-9][-A-Za-z0-9._]*'
+      local desk_build='desk-[A-Za-z0-9][-A-Za-z0-9._]*'
+      ipc_policy_extra+=$'\n'"(allow file-read-metadata
+  (regex #\"^${checkout}(/apps|/apps/desk|/apps/desk/runtime|/build|/build/${desk_build})?$\"))
+(allow file-read* file-write*
+  (regex #\"^${checkout}(/apps/desk/runtime|/build/${desk_build})?/[.]local-state(/.*)?$\"))"
+    fi
     # All agent providers can start and use these two userspace VPN daemons.
     if [[ "$HOME" == /Users/mattdean ]]; then
       # MESH-4575 uses an isolated tmux server, never the live default socket.
